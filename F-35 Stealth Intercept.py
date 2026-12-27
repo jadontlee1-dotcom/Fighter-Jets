@@ -24,6 +24,7 @@ class Player(pygame.sprite.Sprite):
 
         self.image = F35_model
         self.rect = self.image.get_rect(midbottom = (80,300))
+        self.hitbox = self.rect.inflate(-16, -10)
 
         #self.SOUNDSPOT = pygame.mixer.Sound("audio/jump.mp3")
         #self.SOUNDSPOT.set_volume(0.5)
@@ -55,33 +56,56 @@ class Player(pygame.sprite.Sprite):
             self.image = basic_pos 
 
     def update(self):
+        self.hitbox.center = self.rect.center
         self.player_input()
 
-class Friendly_Missiles(pygame.sprite.Sprite):
-    def __init__(self, player_jet):
+class Missiles(pygame.sprite.Sprite):
+    def __init__(self, player_jet, team):
         super().__init__()
         missile = pygame.image.load("graphics/missile.png")
         missile = pygame.transform.rotozoom(missile,0,0.4)
 
+        self.team =  team
+
         self.missile = missile
+        if team == "Friendly":
+            player_x = player_jet.sprite.rect.x + 65
+            player_y = player_jet.sprite.rect.bottom
 
-        player_x = player_jet.sprite.rect.x + 65
-        player_y = player_jet.sprite.rect.bottom
+            self.image = missile
+            self.rect = self.image.get_rect(midbottom = (player_x, player_y))
+            self.hitbox = self.rect.inflate(-10, -5)
 
-        self.image = missile
-        self.rect = self.image.get_rect(midbottom = (player_x, player_y))
+            self.jump_sound = pygame.mixer.Sound("audio/jump.mp3")
+            self.jump_sound.set_volume(0.5)
+            self.move_value = 10
+        elif team == "Enemy":
+            player_x = player_jet.sprite.rect.x + 65
+            player_y = player_jet.sprite.rect.bottom
 
-        self.jump_sound = pygame.mixer.Sound("audio/jump.mp3")
-        self.jump_sound.set_volume(0.5)
+            self.image = pygame.transform.rotate(missile, 180)
+            self.rect = self.image.get_rect(midbottom = (player_x, player_y))
+            self.hitbox = self.rect.inflate(-10, -5)
+
+            self.jump_sound = pygame.mixer.Sound("audio/jump.mp3")
+            self.jump_sound.set_volume(0.5)
+            self.move_value = -10
+
+
+
+
 
     
 
     
     def update(self):
-        self.rect.x += 10
+        self.rect.x += self.move_value
         self.player_y = player_rect.y 
+        self.hitbox.center = self.rect.center
+
 
 class Enemies(pygame.sprite.Sprite):
+    current_time = pygame.time.get_ticks()
     def __init__(self,type):
         super().__init__()
 
@@ -91,6 +115,8 @@ class Enemies(pygame.sprite.Sprite):
             fly_2 = fly_1
             self.frames = [fly_1, fly_2]
             y_pos = random.randint(100,350)
+            #TODO
+            #enemy_missiles.add(Missiles(self, "Enemy"))
         elif type == "snake":
             snake_1 = pygame.image.load("graphics/Snake/Snake_1.png").convert_alpha()
             snake_2 = pygame.image.load("graphics/Snake/Snake_2.png").convert_alpha()
@@ -107,6 +133,7 @@ class Enemies(pygame.sprite.Sprite):
         self.image = self.frames[self.animation_index]
         self.rect = self.image.get_rect(midbottom = (random.randint(900,1100), y_pos))
         self.animation_index_snake = 0
+        self.hitbox = self.rect.inflate(-16, -10)
 
     def animation_state(self):
         self.animation_index += 0.1
@@ -122,6 +149,7 @@ class Enemies(pygame.sprite.Sprite):
     def update(self):
         self.animation_state()
         self.rect.x -=5
+        self.hitbox.center = self.rect.center
         self.destroy
 
     def destroy(self):
@@ -193,7 +221,7 @@ def obstacle_movement(obstacle_list):
 def missile_collisions():
     for missile in missiles:
 
-        hit_enemies = pygame.sprite.spritecollide(missile, obstacle_group, dokill=True)
+        hit_enemies = pygame.sprite.spritecollide(missile, obstacle_group, dokill=True, collided=collide_hitbox)
         if hit_enemies:
 
             explosions.add(Explosion(missile))
@@ -201,6 +229,16 @@ def missile_collisions():
             global score
             score +=  100
             missile.kill()
+
+
+    hit_friendly = pygame.sprite.spritecollide(player.sprite, enemy_missiles, dokill=False, collided=collide_hitbox)
+    if hit_friendly:
+            
+        explosions.add(Explosion(hit_friendly))
+        print("explosion added")
+        score = 0
+        enemy_missiles.kill()
+        game_active = False
 
 def explosion_check():
     current_time = pygame.time.get_ticks()
@@ -210,11 +248,12 @@ def explosion_check():
             explosion.kill()
 
 
-
+def collide_hitbox(sprite_a, sprite_b):
+    return sprite_a.hitbox.colliderect(sprite_b.hitbox)
 
 
 def mid_air_collisions():
-    if pygame.sprite.spritecollide(player.sprite,obstacle_group,False):
+    if pygame.sprite.spritecollide(player.sprite,obstacle_group,False, collided=collide_hitbox):
         obstacle_group.empty()
         return False
     else: return True
@@ -251,6 +290,8 @@ player = pygame.sprite.GroupSingle()
 player.add(Player())
 
 missiles = pygame.sprite.Group()
+
+enemy_missiles = pygame.sprite.Group()
 
 explosions = pygame.sprite.Group()
 
@@ -328,7 +369,7 @@ while True:
                 #player_rect= player.rect
                 if event.key == pygame.K_SPACE:
                     
-                    missiles.add(Friendly_Missiles(player))
+                    missiles.add(Missiles(player, "Friendly"))
             
 
             
